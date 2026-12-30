@@ -25,9 +25,22 @@
       <div class="eyebrow">PAST SIMPLE PLATFORM ADVENTURE</div>
       <h1>Escape the<br><span>Monster!</span></h1>
       <p>Run, jump and collect coins. Use the Past Simple to act, collect useful objects and explore four adventures.</p>
-      <div class="mode-picker" aria-label="Answer mode">
-        <button data-mode="choose" class="mode-tab">Choose the form</button>
-        <button data-mode="type" class="mode-tab">Type the verb</button>
+      <div class="play-settings">
+        <div class="setting-row">
+          <div class="setting-label">Movement</div>
+          <div class="mode-picker" role="group" aria-label="Movement mode">
+            <button type="button" data-movement="auto" class="mode-tab movement-tab" aria-pressed="true">Auto run</button>
+            <button type="button" data-movement="manual" class="mode-tab movement-tab" aria-pressed="false">Manual control</button>
+          </div>
+          <div id="movementDescription" class="setting-description">The hero runs automatically. Jump to collect coins.</div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">Answers</div>
+          <div class="mode-picker" role="group" aria-label="Answer mode">
+            <button type="button" data-mode="choose" class="mode-tab answer-tab">Choose the form</button>
+            <button type="button" data-mode="type" class="mode-tab answer-tab">Type the verb</button>
+          </div>
+        </div>
       </div>
     </div>
     <div class="hero-art"></div>
@@ -71,8 +84,8 @@
       <div class="reading-buttons"><button id="replayBtn" class="small" hidden>Replay action</button><button id="continueBtn" class="primary" hidden>Continue</button></div>
     </div>
     <div class="controls" id="runControls">
-    <div class="keyboard-hint">Space / ↑ to jump · ← to slow down · → to sprint</div>
-    <div class="touch-controls"><button id="slowBtn" class="control-btn">Slow</button><button id="jumpBtn" class="control-btn jump-btn">Jump</button><button id="speedBtn" class="control-btn">Sprint</button></div>
+    <div id="controlHint" class="keyboard-hint">Space / ↑ to jump · ← to slow down · → to sprint</div>
+    <div class="touch-controls"><button type="button" id="slowBtn" class="control-btn">Slow</button><button type="button" id="jumpBtn" class="control-btn jump-btn">Jump</button><button type="button" id="speedBtn" class="control-btn">Sprint</button></div>
   </div>
   </div>
 </section>

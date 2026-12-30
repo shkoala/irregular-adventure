@@ -50,13 +50,15 @@ function syncDock(phase){
  $("gatePanel").hidden=phase!=="gate";
  $("readingPanel").hidden=!["action","read"].includes(phase);
  $("runControls").hidden=phase!=="run";
- $("replayBtn").hidden=phase!=="read";
- $("continueBtn").hidden=phase!=="read";
+ $("replayBtn").hidden=!["action","read"].includes(phase);
+ $("continueBtn").hidden=!["action","read"].includes(phase);
+ if(phase==="run")syncMovementControls();
 }
 const BASIC_POSE={idle:4,jump:5,crouch:6,crawl:7,bike:10,fly:11,swing:12,cart:13,bend:14,cheer:15};
 const ACTION_POSE={take:0,eat:1,drink:2,give:3,read:4,write:5,draw:6,sing:7,sleep:8,wake:9,think:10,trophy:11};
 const canvas=$("canvas"),ctx=canvas.getContext("2d",{alpha:false});
 let MODE=stored("escape-run-mode","choose")==="type"?"type":"choose";
+let MOVEMENT=stored("escape-movement-mode","auto")==="manual"?"manual":"auto";
 let completed=stored("escape-run-completed",[]);
 if(!Array.isArray(completed))completed=[];
 let worldIndex=0,game=null,raf=0,screen="menu",startToken=0;
@@ -72,9 +74,24 @@ function loadImages(){
  })));
 }
 const imageReady=loadImages();
-function setMode(mode){MODE=mode;save("escape-run-mode",mode);document.querySelectorAll(".mode-tab").forEach(b=>{b.classList.toggle("active",b.dataset.mode===mode);b.setAttribute("aria-pressed",String(b.dataset.mode===mode));});}
-document.querySelectorAll(".mode-tab").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
-setMode(MODE);
+function setMode(mode){MODE=mode;save("escape-run-mode",mode);document.querySelectorAll(".answer-tab").forEach(b=>{b.classList.toggle("active",b.dataset.mode===mode);b.setAttribute("aria-pressed",String(b.dataset.mode===mode));});}
+document.querySelectorAll(".answer-tab").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+function setMovement(mode){
+ MOVEMENT=mode==="manual"?"manual":"auto";
+ save("escape-movement-mode",MOVEMENT);
+ document.querySelectorAll(".movement-tab").forEach(b=>{const selected=b.dataset.movement===MOVEMENT;b.classList.toggle("active",selected);b.setAttribute("aria-pressed",String(selected));});
+ $("movementDescription").textContent=MOVEMENT==="manual"?"Hold the arrow keys to move. Release them to stop.":"The hero runs automatically. Jump to collect coins.";
+}
+function syncMovementControls(){
+ const manual=(game?.movement||MOVEMENT)==="manual";
+ $("controlHint").textContent=manual?"Hold ← / → or A / D to move · Space / ↑ to jump · Release to stop":"Space / ↑ to jump · ← to slow down · → to sprint";
+ $("slowBtn").textContent=manual?"← Left":"Slow";
+ $("speedBtn").textContent=manual?"Right →":"Sprint";
+ $("slowBtn").setAttribute("aria-label",manual?"Hold to move left":"Hold to slow down");
+ $("speedBtn").setAttribute("aria-label",manual?"Hold to move right":"Hold to sprint");
+}
+document.querySelectorAll(".movement-tab").forEach(b=>b.onclick=()=>setMovement(b.dataset.movement));
+setMode(MODE);setMovement(MOVEMENT);
 function showScreen(which){
  screen=which;for(const id of ["menu","game","results"])$(id).hidden=id!==which;
  $("mapBtn").hidden=which==="menu";$("pauseBtn").hidden=which!=="game";
@@ -130,9 +147,9 @@ async function start(i,review){
  if(loadFailures.length){$("loading").querySelector("h2").textContent="Game artwork could not load";$("loading").querySelector("p").textContent="Reload the page and try again.";return;}
  cancelAnimationFrame(raf);
  const route=routeFor(list);
- game={list,review:!!review,route,phase:"run",gateIndex:0,player:{x:260,feet:GROUND,vy:0,pose:"run",scale:1},cam:0,gap:220,gapTarget:220,
+ game={list,review:!!review,route,movement:MOVEMENT,runMoving:MOVEMENT!=="manual",phase:"run",gateIndex:0,player:{x:260,feet:GROUND,vy:0,pose:MOVEMENT==="manual"?"idle":"run",scale:1,facing:1},cam:0,gap:220,gapTarget:220,
    money:WORLDS[i].money||0,bag:bagCopy(WORLDS[i].kit||{}),carried:null,flags:{},story:[],missed:new Set(),jumps:0,particles:[],attempts:0,noticeUntil:0,last:0,clock:0,checkpoint:260,action:null,pauseFrom:"run",prevX:130};
- $("loading").hidden=true;
+ $("loading").hidden=true;syncDock("run");
  $("pauseBtn").textContent="Pause";updateHUD();$("bagMessage").textContent=i===2?"Packed before leaving: 5 coins and an apple.":"Collect useful items on your way.";
  raf=requestAnimationFrame(loop);
 }
@@ -185,16 +202,19 @@ document.addEventListener("keydown",e=>{
   const b=$("choiceButtons").children[Number(e.key)-1];if(b&&!b.disabled)b.click();return;
  }
  if(game.phase!=="run")return;
- if([" ","ArrowUp","ArrowLeft","ArrowRight"].includes(e.key))e.preventDefault();
- if(e.key===" "||e.key==="ArrowUp"||e.key==="w")jump();
- if(e.key==="ArrowLeft"||e.key==="a")held.left=true;
- if(e.key==="ArrowRight"||e.key==="d")held.right=true;
+ const left=e.key==="ArrowLeft"||e.code==="KeyA",right=e.key==="ArrowRight"||e.code==="KeyD";
+ const up=e.key===" "||e.key==="ArrowUp"||e.code==="KeyW";
+ if(left||right||up)e.preventDefault();
+ if(up&&!e.repeat)jump();
+ if(left)held.left=true;
+ if(right)held.right=true;
 });
 document.addEventListener("keyup",e=>{
- if(e.key==="ArrowLeft"||e.key==="a")held.left=false;
- if(e.key==="ArrowRight"||e.key==="d")held.right=false;
+ if(e.key==="ArrowLeft"||e.code==="KeyA")held.left=false;
+ if(e.key==="ArrowRight"||e.code==="KeyD")held.right=false;
 });
 window.addEventListener("blur",()=>{held.left=held.right=false;});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)held.left=held.right=false;});
 function pause(){
  if(!game||screen!=="game"||["paused","caught","ended"].includes(game.phase))return;
  game.pauseFrom=game.phase;game.phase="paused";held.left=held.right=false;syncDock("paused");
@@ -210,7 +230,7 @@ function caught(){
 function resume(){
  if(!game)return;
  if(game.phase==="caught"){
-   game.player.x=game.checkpoint;game.player.feet=GROUND;game.player.vy=0;game.cam=Math.max(0,game.checkpoint-310);
+   game.player.x=game.checkpoint;game.player.feet=GROUND;game.player.vy=0;game.player.facing=1;game.player.pose=game.movement==="manual"?"idle":"run";game.runMoving=game.movement!=="manual";game.cam=Math.max(0,game.checkpoint-310);
    game.gapTarget=270;game.gap=270;game.phase="run";syncDock("run");updateGap();
  } else if(game.phase==="paused"){
    game.phase=game.pauseFrom;syncDock(game.phase);
@@ -222,7 +242,7 @@ $("pauseBtn").onclick=()=>game?.phase==="paused"?resume():pause();$("resumeBtn")
 
 function showGate(){
  const gate=game.route.gates[game.gateIndex];if(!gate)return;
- game.player.x=gate.stop;game.player.feet=GROUND;game.player.vy=0;
+ game.player.x=gate.stop;game.player.feet=GROUND;game.player.vy=0;game.player.facing=1;game.runMoving=false;
  game.player.pose=gate.v.base==="begin"?"cart":gate.v.base==="wake"?"sleep":"idle";
  game.phase="gate";game.attempts=0;held.left=held.right=false;game.action=null;
  $("gateVerb").textContent=gate.v.base;$("gateHint").textContent=gate.v.detail||"";
@@ -268,36 +288,43 @@ function check(raw,btn){
 }
 function playBell(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const ac=new AC(),osc=ac.createOscillator(),gain=ac.createGain();osc.type="sine";osc.frequency.value=790;gain.gain.setValueAtTime(.0001,ac.currentTime);gain.gain.exponentialRampToValueAtTime(.10,ac.currentTime+.02);gain.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+.9);osc.connect(gain);gain.connect(ac.destination);osc.start();osc.stop(ac.currentTime+1);osc.onended=()=>ac.close();}catch{}}
 function beginAnimation(){
- game.phase="action";syncDock("action");const a=game.action;
+ game.phase="action";game.player.facing=1;const a=game.action;
  $("readingForm").textContent=a.gate.v.base+" → "+a.answer;
- $("sentenceToast").textContent="Watch the action…";
- $("readingStatus").textContent="The sentence will appear here when the action finishes.";
+ richSentence(a.gate.v.sentence,a.answer);
+ $("readingStatus").textContent="Watch and read. Continue when you’re ready.";
  $("bagMessage").textContent="";
+ syncDock("action");
 }
 function completeAction(){
  const a=game.action,g=a.gate,p=game.player,m=g.move;
  restore(a.after);
  if(!a.completed){g.cleared=true;game.gateIndex++;game.checkpoint=a.to;game.story.push({sentence:g.v.sentence,answer:a.answer});a.completed=true;}
  game.phase="read";syncDock("read");p.vy=0;
- richSentence(g.v.sentence,a.answer);
- $("readingStatus").textContent="Read the sentence. Continue when you’re ready.";
  const notes=[];for(const k of m.gain||[])notes.push("+ "+ITEMS[k][2]);for(const k of m.lose||[])notes.push(ITEMS[k][2]+" used");
  if(m.money)notes.push((m.money>0?"+":"−")+Math.abs(m.money)+" coin"+(Math.abs(m.money)===1?"":"s"));
  if(m.carry==="coin")notes.push("Coin found — in hand");
  $("bagMessage").textContent=notes.join(" · ");
- updateHUD();$("continueBtn").focus({preventScroll:true});
+ updateHUD();
 }
 $("continueBtn").onclick=()=>{
- if(!game||game.phase!=="read")return;
+ if(!game||!["action","read"].includes(game.phase)||!game.action)return;
+ // Continuing during the animation applies its final pose and inventory changes once,
+ // so there is no compulsory wait and no incomplete action or duplicated reward.
+ if(game.phase==="action"){
+  const a=game.action;
+  actionTick(a.duration-a.t);
+  game.cam=Math.max(0,game.player.x-335);
+ }
  const a=game.action,next=game.route.gates[game.gateIndex];game.action=null;
- $("bagMessage").textContent="";
+ $("bagMessage").textContent="";held.left=held.right=false;
  if(next&&next.scene===a.gate.scene){showGate();return;}
- game.phase="run";game.player.pose="run";game.player.feet=GROUND;game.player.scale=1;syncDock("run");
+ game.phase="run";game.runMoving=game.movement!=="manual";game.player.pose=game.runMoving?"run":"idle";game.player.facing=1;
+ game.player.feet=GROUND;game.player.vy=0;game.player.scale=1;syncDock("run");
 };
 $("replayBtn").onclick=()=>{
- if(!game||game.phase!=="read")return;
+ if(!game||!["action","read"].includes(game.phase)||!game.action)return;
  const a=game.action;restore(a.before);a.t=0;
- game.player.x=a.from;game.player.feet=GROUND;game.player.pose=a.initialPose;game.player.scale=1;
+ game.player.x=a.from;game.player.feet=GROUND;game.player.pose=a.initialPose;game.player.scale=1;game.player.vy=0;
  game.cam=a.initialCam;updateHUD();beginAnimation();
 };
 function notice(text,seconds=1.5){
@@ -311,14 +338,25 @@ function updateParticles(dt){
  game.particles=game.particles.filter(p=>p.life>0);for(const p of game.particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=280*dt;}
 }
 function runTick(dt){
- const g=game,p=g.player,oldX=p.x;
- let speed=held.left?90:held.right?235:145;
- if(held.right)g.gapTarget=clamp(g.gapTarget+dt*27,42,320);else if(held.left)g.gapTarget=clamp(g.gapTarget-dt*16,42,320);
+ const g=game,p=g.player,oldX=p.x,manual=g.movement==="manual";
+ // Manual mode has no automatic forward velocity. The current safe route segment
+ // is the only one the learner can backtrack within; solved gaps stay behind them.
+ let speed=manual?(held.right===held.left?0:held.right?215:-165):(held.left?90:held.right?235:145);
+ if(manual){
+  p.x=Math.max(g.checkpoint,oldX+dt*speed);
+  const delta=p.x-oldX;
+  if(delta>0)g.gapTarget=clamp(g.gapTarget+dt*18,42,320);
+  else if(delta<0)g.gapTarget=clamp(g.gapTarget-dt*14,42,320);
+  if(speed!==0)p.facing=speed>0?1:-1;
+ }else{
+  p.x+=dt*speed;p.facing=1;
+  if(held.right)g.gapTarget=clamp(g.gapTarget+dt*27,42,320);else if(held.left)g.gapTarget=clamp(g.gapTarget-dt*16,42,320);
+ }
+ g.runMoving=Math.abs(p.x-oldX)>.01;
  if((held.left||held.right)&&Math.floor(g.clock*5)!==Math.floor((g.clock-dt)*5))updateGap();
  if(g.gapTarget<=52){caught();return;}
- p.x+=dt*speed;
  if(p.feet<GROUND||p.vy<0){p.vy+=1450*dt;p.feet+=p.vy*dt;if(p.feet>=GROUND){p.feet=GROUND;p.vy=0;}}
- p.pose=p.feet<GROUND-3?"jump":"run";p.scale=1;
+ p.pose=p.feet<GROUND-3?"jump":g.runMoving?"run":"idle";p.scale=1;
  for(const o of g.route.obstacles){
    if(o.hit||Math.abs(o.x-p.x)>34)continue;
    if(p.feet>GROUND-o.size+12){o.hit=true;p.vy=-340;p.feet=GROUND-3;addGap(-50);spawn(o.x,GROUND-o.size*.5,"green",7);notice("Jump over the obstacles!",1.2);if(g.gapTarget<=52){caught();return;}}
@@ -669,11 +707,12 @@ function drawHero(){
  const size=(pose==="bike"||pose==="cart"?190:pose==="swim"?170:165)*p.scale;
  if(p.feet<=GROUND+2){ctx.fillStyle="rgba(0,0,0,.24)";ctx.beginPath();ctx.ellipse(p.x,GROUND+1,36*p.scale,8,0,0,Math.PI*2);ctx.fill();}
  let feet=p.feet;if(v==="spend"&&f>.2&&f<.88)feet-=50;
- tileDraw(atlas,frame,p.x-size/2,feet-size-(atlas==="costume"&&pose==="run"?Math.abs(Math.sin(game.clock*12))*6:0),size,size);
- if(atlas!=="costume"&&helmet&&["idle","run","cheer","cart","jump","think"].includes(pose))gear(2,p.x+8,feet-size+46,65);
+ const flip=game.phase==="run"&&p.facing===-1;
+ tileDraw(atlas,frame,p.x-size/2,feet-size-(atlas==="costume"&&pose==="run"?Math.abs(Math.sin(game.clock*12))*6:0),size,size,flip);
+ if(atlas!=="costume"&&helmet&&["idle","run","cheer","cart","jump","think"].includes(pose))gear(2,p.x+(flip?-8:8),feet-size+46,65,flip);
  // The found coin is in the hero's hand until he puts that exact coin away.
  const heldCoin=(game.carried==="coin"&&!(v==="put"&&f>.26))||(v==="find"&&f>.65);
- if(heldCoin&&pose!=="bend")itemAt("coin",p.x+36,feet-78,36);
+ if(heldCoin&&pose!=="bend")itemAt("coin",p.x+(flip?-36:36),feet-78,36);
  if(v==="put"&&a){flowItem("coin",p.x+36,feet-78,p.x-38,feet-83,f,.26,.7,38);}
 }
 function drawMonster(){
@@ -682,7 +721,7 @@ function drawMonster(){
  if(v==="hide"&&f>.27)pos=lerp(a.gate.x-230,a.gate.x+620,clamp((f-.27)/.73,0,1));
  if(game.phase==="gate"||game.phase==="read"&&v!=="hide")pos=game.player.x-game.gap;
  if(["be","sleep","wake"].includes(v)||activeGate()?.scene==="rest")return;
- const size=176,frame=game.phase==="run"||game.phase==="action"&&v==="hide"?Math.floor(game.clock*8)%4:0;
+ const size=176,frame=game.phase==="run"&&game.runMoving||game.phase==="action"&&v==="hide"?Math.floor(game.clock*8)%4:0;
  if(a&&["swim","ferry","fly","swing"].includes(a.gate.move.kind))pos=Math.min(pos,a.gate.x-38);
  if(pos-game.cam < -size)return;
  let feet=GROUND;const gap=game.route.gates.find(g=>["swim","ferry","fly","swing","fall"].includes(g.move.kind)&&pos>g.x&&pos<g.x+g.len);
