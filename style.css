@@ -9,3 +9,43 @@
   #game .stage{width:min(100%, calc((100dvh - 218px) * 1.7778));margin-inline:auto}
   #game .controls{width:min(100%, calc((100dvh - 218px) * 1.7778));margin-inline:auto}
 }
+
+/* A permanent, readable dock; nothing covers the hero or the next obstacle. */
+#game .stage,#game .bag-bar,#game .game-dock{width:100%;margin-inline:auto}
+#game .stage{aspect-ratio:16/8.4}
+.game-dock{min-height:110px;margin-top:8px;display:flex;align-items:stretch}
+#game .gate-panel{position:static;transform:none;width:100%;animation:none;gap:18px;border-radius:16px;box-shadow:none;padding:12px 17px;background:#1a3b32}
+#game .gate-heading{min-width:160px;max-width:48%}
+#game .gate-context{display:block;color:#e6f4d8;font-weight:650;font-size:.95rem;margin-top:5px;line-height:1.3}
+#game .gate-instruction{font-size:.7rem}
+#game .gate-verb{font-size:clamp(1.65rem,3vw,2.4rem)}
+#game .gate-feedback{min-height:1em}
+#game .controls{width:100%;margin-top:0;align-self:start;padding:9px 0}
+.bag-bar{display:flex;align-items:center;gap:9px;background:#193c32;border:1px solid #547767;border-radius:12px;padding:5px 9px;margin-top:7px;min-height:47px;overflow-x:auto;scrollbar-width:thin}
+.bag-title{display:flex;align-items:center;gap:4px;flex-shrink:0;color:#e8f7dd;font-size:.86rem}
+.bag-picture{width:31px;height:31px;background-image:url(assets/route-gear.webp);background-size:400% 400%;background-position:100% 100%}
+.bag-slots{display:flex;align-items:center;gap:6px;min-height:35px}
+.item-chip{display:flex;align-items:center;gap:4px;border:1px solid #638374;background:#102e26;padding:2px 6px 2px 3px;border-radius:9px;white-space:nowrap;flex-shrink:0;font-size:.75rem;font-weight:750;color:#e8f7e5}
+.item-chip img{width:27px;height:27px;object-fit:contain}
+.item-chip .item-icon{width:29px;height:29px;background-size:400% 400%;flex-shrink:0}
+.item-chip b{color:#ffd17d}
+.item-chip.held{border:1px dashed #ffdd90;color:#ffdd90}
+.bag-message{margin-left:auto;color:#c5edb5;white-space:nowrap;font-size:.74rem;flex-shrink:0;padding:0 3px}
+.reading-panel{width:100%;display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 16px;background:#1d4438;border:2px solid #a6dea0;border-radius:16px}
+.reading-main{min-width:0;flex:1}
+.reading-form{font-size:.9rem;letter-spacing:.025em;color:#d5eaba;font-weight:850;margin-bottom:3px}
+.sentence-line{font-size:clamp(1.28rem,2.8vw,2.05rem);font-weight:770;line-height:1.22;color:#fff;overflow-wrap:anywhere;min-height:1.22em}
+.sentence-line strong{color:#ffe28d;font-weight:950}
+.reading-status{color:#c3dfcf;font-size:.86rem;margin-top:4px}
+.reading-buttons{display:flex;align-items:center;gap:7px;flex-shrink:0}
+.reading-buttons button{font-size:1rem}
+.story-box{margin-top:16px;border:1px solid #527364;border-radius:12px;padding:12px;background:#193b32}
+.story-box ol{margin:8px 0 0;padding-left:22px;max-height:230px;overflow:auto;color:#e9f8e6;font-size:.89rem}
+.story-box li{margin:4px 0}
+.story-box strong{color:#ffdc91}
+@media(min-width:850px) and (min-height:640px){
+ #game .stage,#game .bag-bar,#game .game-dock{width:min(100%,calc((100dvh - 370px) * 1.7778))}
+ #game .stage{aspect-ratio:16/9}
+}
+@media (max-width:800px){.reading-buttons{flex-direction:column;align-items:stretch}.reading-buttons button{font-size:.9rem;padding:9px 11px}.game-dock{min-height:108px}#game .gate-heading{min-width:90px;max-width:48%}.bag-message{display:none}}
+@media(max-width:580px){#game .stage{aspect-ratio:16/9}#game .gate-panel{flex-direction:column;align-items:stretch;gap:7px;padding:9px 11px}#game .gate-heading{max-width:100%;min-width:0}#game .gate-context{font-size:.78rem}#game .gate-verb{font-size:1.55rem}#game .answer-btn{font-size:1rem;padding:10px 5px}#game .gate-feedback{font-size:.75rem}.bag-title{font-size:.72rem}.bag-picture{width:24px;height:24px}.item-chip{font-size:.7rem}.reading-panel{padding:10px;display:block}.reading-buttons{margin-top:9px;flex-direction:row;justify-content:end}.reading-buttons button{font-size:.86rem}.reading-status{font-size:.77rem}.sentence-line{font-size:1.28rem}#game .controls{padding-top:2px}.story-box ol{max-height:240px}}

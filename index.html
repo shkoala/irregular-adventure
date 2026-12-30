@@ -24,7 +24,7 @@
     <div class="hero-copy">
       <div class="eyebrow">PAST SIMPLE PLATFORM ADVENTURE</div>
       <h1>Escape the<br><span>Monster!</span></h1>
-      <p>Run, jump and collect coins. Unlock moves with the Past Simple and escape the monster!</p>
+      <p>Run, jump and collect coins. Use the Past Simple to act, collect useful objects and explore four adventures.</p>
       <div class="mode-picker" aria-label="Answer mode">
         <button data-mode="choose" class="mode-tab">Choose the form</button>
         <button data-mode="type" class="mode-tab">Type the verb</button>
@@ -32,7 +32,7 @@
     </div>
     <div class="hero-art"></div>
   </div>
-  <div class="section-heading"><h2>Choose your world</h2><p>Four adventures. Take your time at each verb gate.</p></div>
+  <div class="section-heading"><h2>Choose your world</h2><p>Four adventures. Take your time at every stop.</p></div>
   <div id="worldCards" class="world-grid"></div>
 </section>
 <section id="game" hidden>
@@ -46,10 +46,14 @@
       <div class="distance-label"><span>Monster distance</span><strong id="gapText">Safe</strong></div>
       <div class="distance-track"><span id="gapFill"></span></div>
     </div>
-    <div id="sentenceToast" class="sentence-toast" hidden aria-live="polite"></div>
     <div id="notice" class="notice" hidden></div>
+    <div id="pauseOverlay" class="modal-layer" hidden><div class="modal"><h2 id="modalTitle">Paused</h2><p id="modalText">Ready to keep running?</p><button id="resumeBtn" class="primary">Resume</button></div></div>
+    <div id="loading" class="modal-layer" hidden><div class="modal"><h2>Loading your adventure…</h2><p>Getting the game ready.</p></div></div>
+  </div>
+  <div class="bag-bar" aria-label="Backpack and equipped items"><div class="bag-title"><span class="bag-picture"></span><strong>Backpack</strong></div><div id="bagSlots" class="bag-slots"></div><span id="bagMessage" class="bag-message"></span></div>
+  <div class="game-dock" id="gameDock">
     <div id="gatePanel" class="gate-panel" hidden>
-      <div class="gate-heading"><div class="gate-instruction">Unlock the move</div><div class="gate-verb" id="gateVerb"></div><span id="gateHint"></span></div>
+      <div class="gate-heading"><div class="gate-instruction">Past Simple</div><div class="gate-verb" id="gateVerb"></div><span id="gateHint"></span><span id="gateContext" class="gate-context"></span></div>
       <div class="answer-content">
         <form id="verbForm" hidden>
           <label for="verbInput" class="sr-only">Past Simple form</label>
@@ -61,12 +65,15 @@
         <button id="hintBtn" class="hint-btn">Hint</button>
       </div>
     </div>
-    <div id="pauseOverlay" class="modal-layer" hidden><div class="modal"><h2 id="modalTitle">Paused</h2><p id="modalText">Ready to keep running?</p><button id="resumeBtn" class="primary">Resume</button></div></div>
-    <div id="loading" class="modal-layer" hidden><div class="modal"><h2>Loading your adventure…</h2><p>Getting the game ready.</p></div></div>
-  </div>
-  <div class="controls">
+
+    <div id="readingPanel" class="reading-panel" hidden aria-live="polite">
+      <div class="reading-main"><div id="readingForm" class="reading-form"></div><div id="sentenceToast" class="sentence-line"></div><div id="readingStatus" class="reading-status"></div></div>
+      <div class="reading-buttons"><button id="replayBtn" class="small" hidden>Replay action</button><button id="continueBtn" class="primary" hidden>Continue</button></div>
+    </div>
+    <div class="controls" id="runControls">
     <div class="keyboard-hint">Space / ↑ to jump · ← to slow down · → to sprint</div>
     <div class="touch-controls"><button id="slowBtn" class="control-btn">Slow</button><button id="jumpBtn" class="control-btn jump-btn">Jump</button><button id="speedBtn" class="control-btn">Sprint</button></div>
+  </div>
   </div>
 </section>
 <section id="results" class="results" hidden>
@@ -75,7 +82,7 @@
     <div class="eyebrow">ADVENTURE COMPLETE</div>
     <h1>You escaped!</h1><p id="resultText"></p>
     <div class="result-stats"><div><strong id="finishedVerbs"></strong><span>first try</span></div><div><strong id="finishedCoins"></strong><span>coins</span></div><div><strong id="finishedJumps"></strong><span>jumps</span></div></div>
-    <div id="reviewBox" hidden><h2>Practise these verbs again</h2><div id="reviewList" class="review-list"></div><button id="retryBtn" class="primary">Retry missed verbs</button></div>
+    <div id="storyBox" class="story-box"><h2>Your adventure</h2><ol id="storyList"></ol></div><div id="reviewBox" hidden><h2>Practise these verbs again</h2><div id="reviewList" class="review-list"></div><button id="retryBtn" class="primary">Retry missed verbs</button></div>
     <div class="result-actions"><button id="againBtn" class="primary">Play again</button><button id="backBtn" class="small">World map</button></div>
   </div>
 </section>
