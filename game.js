@@ -104,8 +104,8 @@ function showMenu(){
  const grid=$("worldCards");grid.replaceChildren();
  WORLDS.forEach((world,i)=>{
    const card=document.createElement("button");card.className="world-card";card.type="button";card.setAttribute("aria-label",world.name+": "+world.verbs.length+" verbs");
-   card.innerHTML='<div class="world-cover"></div><div class="world-body"><h3></h3><div class="world-meta"><span></span><span class="complete-tag"></span></div><div class="play-label">Start adventure</div></div>';
-   card.querySelector("h3").textContent=world.name;card.querySelector(".world-meta span").textContent=world.verbs.length+" verbs";
+   card.innerHTML='<div class="world-cover"></div><div class="world-body"><h3></h3><p class="world-goal"></p><div class="world-meta"><span></span><span class="complete-tag"></span></div><div class="play-label">Start adventure</div></div>';
+   card.querySelector("h3").textContent=world.name;card.querySelector(".world-goal").textContent=world.subtitle;card.querySelector(".world-meta span").textContent=world.verbs.length+" verbs";
    card.querySelector(".world-cover").style.backgroundPosition=(i%2*100)+"% "+(Math.floor(i/2)*100)+"%";
    if(completed.includes(i))card.querySelector(".complete-tag").textContent="Completed";
    card.onclick=()=>start(i);grid.append(card);
@@ -116,14 +116,14 @@ function routeFor(verbs){
  let x=800;const gates=[],coins=[],obstacles=[];
  verbs.forEach((v,i)=>{
    const move=v.move,prev=gates[i-1],same=!!(prev&&move.scene&&move.scene===prev.move.scene);
-   if(same)x=prev.x;
+   if(same)x=prev.x;else if(prev&&move.nearPrevious)x=prev.end+155;
    const length=move.length||190;
    const stop=same?prev.end:x-75;
    const travelling=["dash","swim","swing","ride","fly","cart","fall","ferry","portal","approach","build","grow"].includes(move.kind);
-   const end=move.kind==="fall"?x+length*.72:travelling?x+length+70:x+39;
+   const end=move.kind==="fall"?x+length*.72:move.kind==="portal"?(v.base==="sing"?x+335:move.climb?x+135:x+130):travelling?x+length+70:x+39;
    const gate={x,len:length,stop,end,v,move,i,cleared:false,scene:move.scene||v.base};
    gates.push(gate);
-   if(!same){
+   if(!same&&!move.nearPrevious){
      const from=prev?prev.end+175:280, gap=stop-from;
      if(gap>240){
        const obstacleX=from+gap*.5;
@@ -140,18 +140,18 @@ function routeFor(verbs){
 async function start(i,review){
  const token=++startToken;worldIndex=i;held.left=held.right=false;
  const list=WORLDS[i].verbs.slice(); // Replay the complete route so every prerequisite remains present.
- showScreen("game");$("worldLabel").textContent=WORLDS[i].name+(review?" · review":"");$("gameTitle").textContent="Escape the Monster!";
+ showScreen("game");$("worldLabel").textContent=WORLDS[i].name+(review?" · review":"");$("gameTitle").textContent=WORLDS[i].goal;
  $("loading").hidden=false;syncDock("run");$("pauseOverlay").hidden=true;$("notice").hidden=true;
  await imageReady;
  if(token!==startToken)return;
  if(loadFailures.length){$("loading").querySelector("h2").textContent="Game artwork could not load";$("loading").querySelector("p").textContent="Reload the page and try again.";return;}
  cancelAnimationFrame(raf);
  const route=routeFor(list);
- game={list,review:!!review,route,movement:MOVEMENT,runMoving:MOVEMENT!=="manual",phase:"run",gateIndex:0,player:{x:260,feet:GROUND,vy:0,pose:MOVEMENT==="manual"?"idle":"run",scale:1,facing:1},cam:0,gap:220,gapTarget:220,
+ game={list,review:!!review,route,movement:MOVEMENT,runMoving:MOVEMENT!=="manual",phase:"run",gateIndex:0,player:{x:260,feet:GROUND,vy:0,pose:MOVEMENT==="manual"?"idle":"run",scale:1,facing:1},cam:0,gap:220,gapTarget:220,monster:{mode:WORLDS[i].chase?"chase":"safe",x:40,facing:1,moving:false},
    money:WORLDS[i].money||0,bag:bagCopy(WORLDS[i].kit||{}),carried:null,flags:{},story:[],missed:new Set(),jumps:0,particles:[],attempts:0,noticeUntil:0,last:0,clock:0,checkpoint:260,action:null,pauseFrom:"run",prevX:130};
  $("loading").hidden=true;syncDock("run");
  $("pauseBtn").textContent="Pause";updateHUD();$("bagMessage").textContent=i===2?"Packed before leaving: 5 coins and an apple.":"Collect useful items on your way.";
- raf=requestAnimationFrame(loop);
+ $("modalTitle").textContent=WORLDS[i].name;$("modalText").textContent=WORLDS[i].intro;$("resumeBtn").textContent="Start";game.pauseFrom="run";game.phase="paused";$("pauseOverlay").hidden=false;syncDock("paused");raf=requestAnimationFrame(loop);
 }
 function updateBag(){
  const bag=$("bagSlots");bag.replaceChildren();
@@ -177,13 +177,48 @@ function updateHUD(){
  updateGap();updateBag();
 }
 function assetURL(filename){return typeof ASSET_DATA!=="undefined"&&ASSET_DATA[filename]?ASSET_DATA[filename]:"assets/"+filename;}
+function chasing(){return game?.monster.mode==="chase";}
 function updateGap(){
- if(!game)return;const d=game.gapTarget;
- $("gapFill").style.width=clamp((d-40)/260*100,5,100)+"%";
- $("gapText").textContent=d<100?"Very close":d<180?"Closer":"Safe";
- document.querySelector(".stage-hud").classList.toggle("danger",d<130);
+ if(!game)return;const m=game.monster,d=game.player.x-m.x;
+ $("gapLabel").textContent=m.mode==="chase"?"Monster distance":"Monster";
+ $("gapText").textContent=m.mode==="search"?"Searching":m.mode==="blocked"?"Left behind":m.mode==="safe"?"Safe here":d<100?"Very close":d<180?"Closer":"Safe";
+ $("gapFill").style.width=m.mode==="chase"?clamp((d-40)/260*100,5,100)+"%":"100%";
+ document.querySelector(".stage-hud").classList.toggle("danger",chasing()&&d<130);
 }
-function addGap(delta){game.gapTarget=clamp(game.gapTarget+delta,42,320);updateGap();}
+function addGap(delta){if(chasing()){game.gapTarget=clamp(game.gapTarget+delta,55,320);updateGap();}}
+function moveMonster(dt){
+ const g=game,m=g.monster;
+ m.moving=false;
+ if(m.mode!=="chase")return;
+ // Independent world coordinate: the monster approaches on foot, never teleports to the player.
+ const target=g.player.x-g.gapTarget;
+ const step=clamp(target-m.x,0,245*dt);
+ m.x+=step;m.facing=1;m.moving=step>.05;updateGap();
+}
+function actionMonster(a,f){
+ const m=game.monster,prev=a.monsterBefore,g=a.gate,kind=g.move.threat;
+ Object.assign(m,prev);m.moving=false;
+ if(kind==="search"){
+  // It approaches the tree, loses sight of the hero and turns back along the trail.
+  const approach=Math.max(prev.x,a.from-85),retreat=approach-270;
+  if(f<.48){m.x=lerp(prev.x,approach,ease(clamp(f/.3,0,1)));m.facing=1;m.moving=f<.3;}
+  else{m.x=lerp(approach,retreat,ease((f-.48)/.52));m.facing=-1;m.moving=f<1;}
+  m.mode=f>.25?"search":"chase";
+ }else if(kind==="chase"){
+  // The rustle of the leaves reveals the hiding place; it turns towards the sound.
+  m.mode=f>.66?"chase":"search";m.facing=f>.66?1:prev.facing;
+  m.x=prev.x+Math.max(0,Math.min(game.player.x-230-prev.x,100))*ease(clamp((f-.66)/.34,0,1));m.moving=f>.66&&f<1;
+ }else if(kind==="blocked"){
+  // It stops at the near bank, mine gate or castle door and remains there for this chapter.
+  const barrier=g.v.base==="sing"?g.x+190:g.x-78;
+  m.x=lerp(prev.x,Math.max(prev.x,Math.min(barrier,a.to-100)),ease(clamp(f/.85,0,1)));
+  m.mode=f>=.85?"blocked":prev.mode;m.facing=1;m.moving=f<.85;
+ }else if(prev.mode==="chase"){
+  const target=Math.max(prev.x,game.player.x-game.gapTarget);
+  m.x=lerp(prev.x,target,ease(f));m.moving=f<1&&target>prev.x+5;
+ }
+ updateGap();
+}
 function jump(){
  if(!game||game.phase!=="run"||game.player.feet<GROUND-2)return;
  game.player.vy=-610;game.jumps++;game.player.pose="jump";
@@ -231,7 +266,7 @@ function resume(){
  if(!game)return;
  if(game.phase==="caught"){
    game.player.x=game.checkpoint;game.player.feet=GROUND;game.player.vy=0;game.player.facing=1;game.player.pose=game.movement==="manual"?"idle":"run";game.runMoving=game.movement!=="manual";game.cam=Math.max(0,game.checkpoint-310);
-   game.gapTarget=270;game.gap=270;game.phase="run";syncDock("run");updateGap();
+   game.gapTarget=270;game.gap=270;game.monster.x=game.checkpoint-270;game.monster.facing=1;game.monster.moving=false;game.phase="run";syncDock("run");updateGap();
  } else if(game.phase==="paused"){
    game.phase=game.pauseFrom;syncDock(game.phase);
    if(game.phase==="gate"){$("gatePanel").hidden=false;if(MODE==="type")$("verbInput").focus({preventScroll:true});}
@@ -243,7 +278,7 @@ $("pauseBtn").onclick=()=>game?.phase==="paused"?resume():pause();$("resumeBtn")
 function showGate(){
  const gate=game.route.gates[game.gateIndex];if(!gate)return;
  game.player.x=gate.stop;game.player.feet=GROUND;game.player.vy=0;game.player.facing=1;game.runMoving=false;
- game.player.pose=gate.v.base==="begin"?"cart":gate.v.base==="wake"?"sleep":"idle";
+ game.player.pose=gate.v.base==="begin"?"cart":gate.v.base==="wake"?"sleep":gate.v.base==="find"?"crouch":"idle";
  game.phase="gate";game.attempts=0;held.left=held.right=false;game.action=null;
  $("gateVerb").textContent=gate.v.base;$("gateHint").textContent=gate.v.detail||"";
  $("gateContext").textContent=gate.v.context;
@@ -275,15 +310,14 @@ function check(raw,btn){
  if(!answer){$("feedback").textContent="Enter the past form.";return;}
  if(!gate.v.past.includes(answer)){
   game.attempts++;game.missed.add(game.gateIndex);addGap(-34);
-  $("feedback").textContent="Try again! The monster is getting closer.";
-  if(game.gapTarget<=52){addGap(85);notice("Keep trying!",1.6);}
+  $("feedback").textContent=chasing()?"Try again! The monster is getting closer.":"Try again! You can do it.";
   if(btn){btn.classList.add("wrong");btn.disabled=true;}else{$("verbInput").classList.add("error");$("verbInput").select();}
   return;
  }
  const before=capture(),after=resultState(before,gate.move);if(gate.v.base==="hear")playBell();
  addGap(52);
  game.action={gate,t:0,duration:gate.move.duration||3.8,from:game.player.x,to:gate.end,
-  before,after,answer,initialPose:game.player.pose,initialCam:game.cam,completed:false};
+  before,after,answer,initialPose:game.player.pose,initialCam:game.cam,monsterBefore:{...game.monster},gapBefore:game.gapTarget,completed:false};
  beginAnimation();
 }
 function playBell(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;const ac=new AC(),osc=ac.createOscillator(),gain=ac.createGain();osc.type="sine";osc.frequency.value=790;gain.gain.setValueAtTime(.0001,ac.currentTime);gain.gain.exponentialRampToValueAtTime(.10,ac.currentTime+.02);gain.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+.9);osc.connect(gain);gain.connect(ac.destination);osc.start();osc.stop(ac.currentTime+1);osc.onended=()=>ac.close();}catch{}}
@@ -291,7 +325,7 @@ function beginAnimation(){
  game.phase="action";game.player.facing=1;const a=game.action;
  $("readingForm").textContent=a.gate.v.base+" → "+a.answer;
  richSentence(a.gate.v.sentence,a.answer);
- $("readingStatus").textContent="Watch and read. Continue when you’re ready.";
+ $("readingStatus").textContent=a.gate.v.note||"Watch and read. Continue when you’re ready.";
  $("bagMessage").textContent="";
  syncDock("action");
 }
@@ -316,6 +350,7 @@ $("continueBtn").onclick=()=>{
   game.cam=Math.max(0,game.player.x-335);
  }
  const a=game.action,next=game.route.gates[game.gateIndex];game.action=null;
+ if(!next){finish();return;}
  $("bagMessage").textContent="";held.left=held.right=false;
  if(next&&next.scene===a.gate.scene){showGate();return;}
  game.phase="run";game.runMoving=game.movement!=="manual";game.player.pose=game.runMoving?"run":"idle";game.player.facing=1;
@@ -323,7 +358,7 @@ $("continueBtn").onclick=()=>{
 };
 $("replayBtn").onclick=()=>{
  if(!game||!["action","read"].includes(game.phase)||!game.action)return;
- const a=game.action;restore(a.before);a.t=0;
+ const a=game.action;restore(a.before);Object.assign(game.monster,a.monsterBefore);game.gapTarget=a.gapBefore;a.t=0;
  game.player.x=a.from;game.player.feet=GROUND;game.player.pose=a.initialPose;game.player.scale=1;game.player.vy=0;
  game.cam=a.initialCam;updateHUD();beginAnimation();
 };
@@ -345,21 +380,21 @@ function runTick(dt){
  if(manual){
   p.x=Math.max(g.checkpoint,oldX+dt*speed);
   const delta=p.x-oldX;
-  if(delta>0)g.gapTarget=clamp(g.gapTarget+dt*18,42,320);
-  else if(delta<0)g.gapTarget=clamp(g.gapTarget-dt*14,42,320);
+  if(chasing()&&delta>0)g.gapTarget=clamp(g.gapTarget+dt*18,42,320);
+  else if(chasing()&&delta<0)g.gapTarget=clamp(g.gapTarget-dt*14,42,320);
   if(speed!==0)p.facing=speed>0?1:-1;
  }else{
   p.x+=dt*speed;p.facing=1;
-  if(held.right)g.gapTarget=clamp(g.gapTarget+dt*27,42,320);else if(held.left)g.gapTarget=clamp(g.gapTarget-dt*16,42,320);
+  if(chasing()&&held.right)g.gapTarget=clamp(g.gapTarget+dt*27,55,320);else if(chasing()&&held.left)g.gapTarget=clamp(g.gapTarget-dt*16,55,320);
  }
  g.runMoving=Math.abs(p.x-oldX)>.01;
  if((held.left||held.right)&&Math.floor(g.clock*5)!==Math.floor((g.clock-dt)*5))updateGap();
- if(g.gapTarget<=52){caught();return;}
+ if(g.runMoving)moveMonster(dt);else g.monster.moving=false;if(g.runMoving&&chasing()&&p.x-g.monster.x<=58){caught();return;}
  if(p.feet<GROUND||p.vy<0){p.vy+=1450*dt;p.feet+=p.vy*dt;if(p.feet>=GROUND){p.feet=GROUND;p.vy=0;}}
  p.pose=p.feet<GROUND-3?"jump":g.runMoving?"run":"idle";p.scale=1;
  for(const o of g.route.obstacles){
    if(o.hit||Math.abs(o.x-p.x)>34)continue;
-   if(p.feet>GROUND-o.size+12){o.hit=true;p.vy=-340;p.feet=GROUND-3;addGap(-50);spawn(o.x,GROUND-o.size*.5,"green",7);notice("Jump over the obstacles!",1.2);if(g.gapTarget<=52){caught();return;}}
+   if(p.feet>GROUND-o.size+12){o.hit=true;p.vy=-340;p.feet=GROUND-3;addGap(-50);spawn(o.x,GROUND-o.size*.5,"green",7);notice("Jump over the obstacles!",1.2);if(chasing()&&p.x-g.monster.x<=58){caught();return;}}
  }
  for(const c of g.route.coins){
   if(!c.taken&&Math.abs(c.x-p.x)<37&&Math.abs(c.y-(p.feet-62))<47){c.taken=true;g.money++;spawn(c.x,c.y,"gold",7);$("coinHud").textContent=g.money;updateBag();}
@@ -372,7 +407,7 @@ function actionTick(dt){
  const a=game.action,g=a.gate,m=g.move,p=game.player,v=g.v.base;
  a.t=Math.min(a.duration,a.t+dt);
  const f=clamp(a.t/a.duration,0,1),k=m.kind,mid=g.x+39;
- let x=lerp(a.from,mid,ease(clamp(f/.22,0,1))),y=GROUND,pose=f<.22?"run":m.pose,sc=1;
+ let x=lerp(a.from,mid,ease(clamp(f/.22,0,1))),y=GROUND,pose=f<.22&&Math.abs(a.from-mid)>4?"run":m.pose,sc=1;
  const travel=(start=.2,finish=.9)=>clamp((f-start)/(finish-start),0,1);
  if(k==="dash"||k==="approach"){x=lerp(a.from,a.to,ease(f));pose=f>.94?"idle":"run";}
  else if(k==="swim"){
@@ -392,14 +427,17 @@ function actionTick(dt){
  else if(k==="hide"){
    if(f<.25){x=lerp(a.from,mid,f/.25);pose="run";}
    else {x=mid;pose="crouch";}
-   if(f>.8)pose="idle";
+   if(f>.8)pose="crouch";
  }
  else if(k==="fall"){
-  const t=travel(.13,.74);x=lerp(a.from,a.to,ease(f));
-  pose=f>.74?"crouch":"jump";y=f<.74?GROUND-88+60*t:GROUND-28;
+  // Step up onto the low ledge, then slip down onto the waiting cushion.
+  x=lerp(a.from,a.to,ease(f));pose=f>.78?"crouch":f<.22?"run":"jump";
+  y=f<.33?GROUND-45*ease(f/.33):f<.78?lerp(GROUND-45,GROUND-23,ease((f-.33)/.45)):GROUND-23;
  }
  else if(k==="portal"){
-  const t=travel(.38,.96);x=lerp(a.from,a.to,t);pose=f<.38?"idle":f>.96?"idle":"run";
+  const t=travel(v==="sing"?.58:.38,.96);x=lerp(a.from,a.to,t);pose=f<(v==="sing"?.58:.38)?m.pose:f>.96?"idle":"run";
+  if(m.climb){y=GROUND-150*ease(t);pose=t>.1&&t<.96?"jump":"idle";}
+  if(f>.87)sc=lerp(1,.70,ease((f-.87)/.13));
  }
  else if(k==="build"||k==="grow"){
    const t=travel(.62,.95);x=f<.62?lerp(a.from,mid,clamp(f/.2,0,1)):lerp(mid,a.to,t);
@@ -412,8 +450,8 @@ function actionTick(dt){
  if(v==="find"&&f>.65)pose="idle";
  if(v==="take"&&f>.78)pose="idle";
  if(v==="wear"&&f>.58)pose="idle";
- if(f===1){x=a.to;y=k==="fall"?GROUND-23:GROUND;pose=m.endPose||((k==="interact"||k==="hide")?pose:"idle");}
- p.x=x;p.feet=y;p.pose=pose;p.scale=sc;
+ if(f===1){x=a.to;y=m.climb?GROUND-150:k==="fall"?GROUND-23:GROUND;pose=m.endPose||((k==="interact"||k==="hide")?pose:"idle");}
+ p.x=x;p.feet=y;p.pose=pose;p.scale=sc;actionMonster(a,f);
  if(f>=1){completeAction();}
 }
 function loop(now){
@@ -423,6 +461,7 @@ function loop(now){
   game.clock+=dt;
   if(game.phase==="run")runTick(dt);
   else if(game.phase==="action")actionTick(dt);
+  else if(game.phase==="gate")moveMonster(dt);
   if(screen!=="game")return;
   if(game.noticeUntil&&game.clock>=game.noticeUntil)$("notice").hidden=true;
   updateParticles(dt);
@@ -518,17 +557,15 @@ function drawGate(g){
  if(["swim","fly","swing","ferry"].includes(k))drawGap(g);
  switch(v){
  case "run":bannerAt(x,g.len);break;
- case "hide":gear(4,near,ground,265);break;
- case "find":
-   if(!done){gear(5,near+f*72,ground,100);if(f>.2&&f<.67)propAt(0,near-10,ground-13,44);}
-   
+ case "hide":case "find":case "put":
+   gear(4,x+53,ground,265);
+   if(v==="hide"||v==="find"&&!done){gear(5,x+73+(v==="find"?f*72:0),ground,100);if(v==="find"&&f>.2&&f<.67)propAt(0,x+63,ground-13,44);if(v==="find"&&f<.2)starAt(x+74,ground-32,8);}
    break;
- case "put":break;
  case "take":
-   propAt(3,near,ground,113);if(f<.3)propAt(2,near,ground-80,56);
+   propAt(3,near,ground,113);if(f<.3)propAt(2,near,ground-80,56);postAt(near+125,ground,155);bubble("CAVE →",near+125,ground-165);
    if(act)flowItem("key",near,ground-75,p.x-25,py-65,f,.38,.77,47);
    break;
- case "swim":break;
+ case "swim":if(f>.85)bubble("Safe across the river!",x+g.len+95,ground-135);break;
  case "swing":
    gear(4,x-26,ground,255);gear(4,x+g.len+32,ground,235);
    if(!act||f<.2||f>.88){ctx.strokeStyle="#548237";ctx.lineWidth=12;ctx.beginPath();ctx.moveTo(x+45,ground-215);ctx.quadraticCurveTo(x+95,ground-245,x+105,ground-112);ctx.stroke();}
@@ -541,24 +578,25 @@ function drawGate(g){
    gear(4,near+45,ground,215);if(f<.24)propAt(5,near-8,ground-88,55);
    break;
  case "ride":
-   if(f<.2)gear(0,x+32,ground,170);
-   else if(f>.88)gear(0,x+g.len+4,ground,170);
+   postAt(x+115,ground,155);bubble("Ranger bikes",x+115,ground-165);if(f<.2)gear(0,x+32,ground,170);
+   else if(f>.88){gear(0,x+g.len+4,ground,170);postAt(x+g.len+100,ground,145);bubble("Bike parking",x+g.len+100,ground-155);}
    break;
  case "fly":
-   propAt(3,x-16,ground,102);if(f<.2)gear(1,x-16,ground-70,92);
-   else if(f>.88)gear(1,x+g.len+10,ground,90);
+   propAt(3,x+27,ground,102);postAt(x-70,ground,130);bubble("Gear station",x-70,ground-150);if(f<.2)gear(1,x+27,ground-70,92);
+   else if(f>.88){propAt(3,x+g.len+10,ground,102);gear(1,x+g.len+10,ground-70,92);}
    break;
  case "go":
    gear2(f<.39?3:4,x+105,ground,246);
    if(act)flowItem("key",p.x-22,ground-80,x+105,ground-111,f,.03,.35,52);
    break;
- case "come":npcAt(5,x+200,ground,220);npcAt(0,near,ground,155);if(f<.75)bubble("Come here!",near,ground-170);break;
- case "wear":
-   tableAt(near,ground,88);if(f<.34)gear(2,near,ground-60,82);
+ case "come":case "wear":
+   npcAt(5,x+200,ground,220);npcAt(0,near+90,ground,155);tableAt(near,ground,88);
+   if(v==="come"||f<.34)gear(2,near,ground-60,82);
+   if(v==="come"&&f<.75)bubble("Come here!",near+90,ground-170);
    if(act&&f>=.34&&f<.7)flowProp("gear",2,near,ground-65,p.x+10,py-103,f,.34,.7,65);
    break;
  case "choose":case "sit":case "begin":{
-   railAt(x-10,390);ctx.save();ctx.filter="hue-rotate(135deg) saturate(.8)";gear(3,x+245,ground-58,166);ctx.restore();
+   railAt(x-10,390);if(v==="begin"&&f>.82){gear2(3,x-12,ground,230);bubble("Gate closed",x-12,ground-250);}else gear2(4,x-12,ground,230);ctx.save();ctx.filter="hue-rotate(135deg) saturate(.8)";gear(3,x+245,ground-58,166);ctx.restore();
    if(v==="choose"||v==="sit"&&f<.45){gear(3,x+39,ground,173);if(f>.48||v==="sit"){roundRect(x+4,ground-186,70,31,9,"#c7ef91","#fff2b0");text("✓",x+39,ground-171,24,"#21533b");}}
    if(v==="begin"&&f>.88)gear(3,x+g.len+5,ground,175);
    postAt(x+180,ground,172);roundRect(x+154,ground-189,52,55,10,"#283a33","#d2c8a9");
@@ -570,24 +608,25 @@ function drawGate(g){
  case "lie":
    roundRect(near-74,ground-15,143,15,7,"#76ab52","#c8ddb3");
    break;
- case "do":{
-   tableAt(near,ground,118);gear2(15,near,ground-49,128);
-   const t=ease(clamp((f-.26)/.45,0,1));starAt(lerp(near-52,near-23,t),lerp(ground-57,ground-112,t),21);
+ case "do":case "draw":{
+   tableAt(near,ground,170);gear2(15,near-25,ground-49,112);gear2(1,near+78,ground-50,86);
+   const t=v==="draw"?1:ease(clamp((f-.26)/.45,0,1));starAt(lerp(near-77,near-48,t),lerp(ground-57,ground-112,t),21);
+   if(t>.85)bubble("3:00",near-15,ground-175);
+   if(v==="draw"&&f>.33)starAt(near+78,ground-89,19);
    break;}
- case "draw":
-   tableAt(near,ground,105);gear2(1,near,ground-50,113);
-   if(f>.33)starAt(near+12,ground-99,22);
-   break;
  case "set":{
-   npcAt(6,near,ground,172);
-   const cx=near-12,cy=ground-87;ctx.beginPath();ctx.arc(cx,cy,32,0,Math.PI*2);ctx.fillStyle="#fce2ac";ctx.fill();ctx.strokeStyle="#b38645";ctx.lineWidth=3;ctx.stroke();
+   npcAt(6,x-62,ground,172);
+   const cx=x-74,cy=ground-87;ctx.beginPath();ctx.arc(cx,cy,32,0,Math.PI*2);ctx.fillStyle="#fce2ac";ctx.fill();ctx.strokeStyle="#b38645";ctx.lineWidth=3;ctx.stroke();
    for(let h=0;h<12;h++){ctx.fillStyle="#805c37";ctx.beginPath();ctx.arc(cx+Math.sin(h*Math.PI/6)*26,cy-Math.cos(h*Math.PI/6)*26,2,0,Math.PI*2);ctx.fill();}
-   ctx.strokeStyle="#573921";ctx.lineWidth=4;ctx.lineCap="round";ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.sin(lerp(.5,Math.PI/2,clamp(f/.64,0,1)))*24,cy-Math.cos(lerp(.5,Math.PI/2,clamp(f/.64,0,1)))*24);ctx.moveTo(cx,cy);ctx.lineTo(cx,cy-26);ctx.stroke();ctx.lineCap="butt";bubble("3:00",near+100,ground-80);if(f<.25)itemAt("star",p.x+22,ground-80,55);if(act)flowItem("star",p.x+22,ground-80,near+100,ground-48,f,.1,.4,48);if(f>.4)starAt(near+100,ground-30,18);
+   ctx.strokeStyle="#573921";ctx.lineWidth=4;ctx.lineCap="round";ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.sin(lerp(.5,Math.PI/2,clamp(f/.64,0,1)))*24,cy-Math.cos(lerp(.5,Math.PI/2,clamp(f/.64,0,1)))*24);ctx.moveTo(cx,cy);ctx.lineTo(cx,cy-26);ctx.stroke();ctx.lineCap="butt";bubble("3:00",x-67,ground-160);if(f<.25)itemAt("star",p.x+22,ground-80,55);if(act)flowItem("star",p.x+22,ground-80,x-62,ground-48,f,.1,.4,48);if(f>.4)starAt(x-62,ground-30,18);
+   gear2(f>.65?4:3,x+105,ground,190);if(f>.65)gear2(2,x+90,ground,120);bubble("Wood store",x+105,ground-205);
    break;}
- case "make":
-   if(f<.6)gear2(2,near,ground,120);else propAt(14,near,ground,240);
+ case "make":case "leave":
+   // The boards and exit are present before the ladder is built.
+   roundRect(x+102,ground-153,255,153,5,"#526b79","#98b0b4");gear2(4,x+190,ground-145,185);gear2(4,x-58,ground,170);
+   if(v==="make"&&f<.60){gear2(2,near-4,ground,120);bubble("Wood store",near,ground-135);}
+   else propAt(14,x+95,ground,238);
    break;
- case "leave":gear2(4,near,ground,240);break;
  case "meet":case "say":
    gear2(8,near+42,ground,115);
    if(v==="say"&&act&&f>.28)bubble("Hello!",p.x+15,ground-173);
@@ -599,7 +638,7 @@ function drawGate(g){
    if(act){flowItem("coin",p.x-30,ground-58,far-25,ground-85,f,.2,.48,40);flowItem("rope",near,ground-7,p.x-35,ground-75,f,.55,.88,60);}
    break;
  case "have":
-   if(act&&f>.2){roundRect(near+10,ground-255,156,158,14,"#183c33ed","#d1efaf");text("Backpack",near+88,ground-232,19,"#e8facf");gear(15,near+88,ground-112,117);itemAt("rope",near+88,ground-145,66);}
+   propAt(15,far-15,ground,210);npcAt(0,far-25,ground,140);if(act&&f>.2){roundRect(near+10,ground-255,156,158,14,"#183c33ed","#d1efaf");text("Backpack",near+88,ground-232,19,"#e8facf");gear(15,near+88,ground-112,117);itemAt("rope",near+88,ground-145,66);}
    break;
  case "feed":case "let":{
    const open=v==="let"&&f>.4,birdX=near+45,birdSize=65;
@@ -622,7 +661,7 @@ function drawGate(g){
  case "show":
    npcAt(1,near+56,ground,165);gear2(done?4:3,far+70,ground,225);
    if(act&&f>.22&&f<.88)itemAt("badge",p.x+47,ground-96,60);
-   if(done)bubble("STAR",near+60,ground-175);
+   if(done)bubble("Password: STAR",near+60,ground-175);
    break;
  case "tell":
    npcAt(2,near+72,ground,173);if(f<.66)gear(8,near+90,ground-63,62);
@@ -632,7 +671,7 @@ function drawGate(g){
    break;
  case "read":
    if(f<.22)itemAt("map",p.x+15,ground-68,66);
-   if(done)bubble("The castle →",near+50,ground-150);
+   if(done)bubble("Old home → Ferry",near+50,ground-150);
    break;
  case "be born":
    npcAt(5,near+115,ground,265);gear2(9,near,ground-55,130+70*ease(f));
@@ -642,38 +681,38 @@ function drawGate(g){
    if(f<.2)gear2(5,x+26,ground+24,188);
    else if(f>.88)gear2(5,x+g.len+12,ground+24,188);else gear2(5,p.x,ground+40,198);
    if(f<.4)bubble("3 coins",x+20,ground-175);
-   if(act)flowItem("coin",p.x-30,ground-100,x-45,ground-70,f,.02,.2,47);
+   if(act){flowItem("coin",p.x-30,ground-100,x-45,ground-70,f,.02,.2,47);
+      if(f>.08&&f<.25)bubble("3 coins",x-45,ground-150);
+      if(f>.88){postAt(x+g.len+85,ground,65);ctx.strokeStyle="#cba673";ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(x+g.len+35,ground-42);ctx.quadraticCurveTo(x+g.len+60,ground-10,x+g.len+85,ground-50);ctx.stroke();flowItem("rope",p.x-32,ground-75,x+g.len+65,ground-28,f,.88,.99,48);}
+   }
    break;
- case "hear":
-   gear(14,near,ground,185);
-   if(f>.2&&f<.85){for(let j=1;j<=3;j++){ctx.strokeStyle="#ffe39dbb";ctx.lineWidth=3;ctx.beginPath();ctx.arc(near+18,ground-100,20+j*17,-.65,.65);ctx.stroke();}}break;
- case "see":
-   gear2(3,near+55,ground,220);
-   if(f>.3){ctx.strokeStyle="rgba(255,215,100,"+Math.min(.8,f)+")";ctx.lineWidth=8;ctx.beginPath();ctx.ellipse(near+55,ground-100,65,90,0,0,Math.PI*2);ctx.stroke();}
-   break;
- case "think":
-   gear2(3,near+55,ground,206);
-   if(act&&f>.27){bubble("STAR + a song",p.x+20,ground-180);}
-   break;
- case "write":case "sing":{
-   gear2(v==="sing"&&done?4:3,near+190,ground,227);tableAt(near+18,ground,104);gear2(1,near+18,ground-52,104);
-   if(v==="sing"||f>.33)text("STAR",near+22,ground-102,18,"#603b20","900");
-   if(v==="sing"){postAt(near-35,ground,95);roundRect(near-50,ground-119,28,34,10,"#455863","#bdd7d7");if(act&&f>.22&&f<.82)bubble("♪",p.x+42,ground-178);}
+ case "hear":case "see":case "think":case "write":case "sing":{
+   const doorX=x+300,opened=v==="sing"&&f>.56&&f<.93;
+   gear(14,x+40,ground,185);gear2(opened?4:3,doorX,ground,238);
+   tableAt(x+155,ground,104);gear2(1,x+155,ground-52,104);
+   if(v!=="hear"){ctx.strokeStyle="rgba(255,215,100,.7)";ctx.lineWidth=5;ctx.beginPath();ctx.ellipse(doorX,ground-109,69,93,0,0,Math.PI*2);ctx.stroke();}
+   if(v==="hear"&&f>.2&&f<.85){for(let j=1;j<=3;j++){ctx.strokeStyle="#ffe39dbb";ctx.lineWidth=3;ctx.beginPath();ctx.arc(x+58,ground-100,20+j*17,-.65,.65);ctx.stroke();}}
+   if(v==="think"||v==="write"||v==="sing"){starAt(doorX-23,ground-139,17);text("♪",doorX+25,ground-139,23,"#ffe7a4");}
+   if(v==="think"&&act&&f>.27)bubble("STAR + a song",p.x+20,ground-180);
+   if(v==="sing"||v==="write"&&f>.33)text("STAR",x+155,ground-102,18,"#603b20","900");
+   if(v==="sing"&&act&&f>.24&&f<.56)bubble("♪",p.x+42,ground-178);
+   if(v==="sing"&&f>.93)bubble("Door locked",doorX,ground-250);
    break;}
  case "learn":case "become":
    npcAt(2,near+105,ground,180);if(v==="learn"&&f<.36)gear2(6,near+12,ground,82);else gear2(7,near+12,ground,v==="become"?130:85+45*ease(f));
-   if(v==="learn"&&f<.65)gear2(11,near+53,ground,87);
+   if(v==="learn"&&f<.65)gear2(11,near+53,ground,87);if(v==="learn"){tableAt(near+220,ground,95);gear2(10,near+220,ground-60,112);}
    if(v==="learn"&&act)flowItem("wand",near+58,ground-45,p.x-30,ground-72,f,.65,.95,52);
-   if(v==="become"&&f<.58)gear2(10,near,ground,130);
+   if(v==="become"){tableAt(near+220,ground,95);if(f<.58)gear2(10,near+220,ground-60,112);if(act)flowProp("gear2",10,near+220,ground-60,p.x,ground-80,f,.35,.58,82);}
    if(v==="become"&&f>.47&&f<.86){ctx.strokeStyle="#d8bbffb8";ctx.lineWidth=7;ctx.beginPath();ctx.ellipse(p.x,ground-78,76+Math.sin(game.clock*8)*10,89,0,0,Math.PI*2);ctx.stroke();}
    break;
  case "grow":
-   if(f<.35)gear2(6,near,ground,110);
+   roundRect(x+155,ground-105,130,105,6,"#657391","#aba8dc");if(f<.35)gear2(6,near,ground,110);
    else gear2(7,near,ground,lerp(100,265,ease(clamp((f-.35)/.3,0,1))));
    if(f<.6&&f>.17&&act)itemAt("wand",p.x+40,ground-75,57);
    break;
  case "know":
-   gear2(13,near,ground,112);gear2(13,far+34,ground,112);starAt(near,ground-106,19);ctx.fillStyle="#6eacda";ctx.beginPath();ctx.arc(far+34,ground-105,17,0,Math.PI*2);ctx.fill();if(done)bubble("✓",near,ground-151);break;
+   ctx.save();if(f>.4){ctx.translate(near,ground-35);ctx.rotate(-.27*ease(clamp((f-.4)/.3,0,1)));gear2(13,0,35,112);ctx.restore();}else{ctx.restore();gear2(13,near,ground,112);}
+   gear2(13,far+34,ground,112);starAt(near,ground-106,19);ctx.fillStyle="#6eacda";ctx.beginPath();ctx.arc(far+34,ground-105,17,0,Math.PI*2);ctx.fill();gear2(done?4:3,far+165,ground,200);if(done)bubble("Path open!",near,ground-151);break;
  case "feel":
    if(act&&f>.24)bubble("So tired…",p.x,ground-168);
    break;
@@ -683,7 +722,7 @@ function drawGate(g){
    if(v==="wake"&&act&&f>.32){bubble("Good morning!",p.x+30,ground-166);}
    break;
  case "win":
-   if(f<.33)gear2(12,near,ground,143);
+   npcAt(2,near+150,ground,180);if(f<.33)gear2(12,near,ground,143);
    else roundRect(near-38,ground-32,76,32,7,"#995e32","#e6b365");
    break;
  }
@@ -716,25 +755,23 @@ function drawHero(){
  if(v==="put"&&a){flowItem("coin",p.x+36,feet-78,p.x-38,feet-83,f,.26,.7,38);}
 }
 function drawMonster(){
- let pos=game.player.x-game.gap;
- const a=game.action,f=a?a.t/a.duration:0,v=a?.gate.v.base;
- if(v==="hide"&&f>.27)pos=lerp(a.gate.x-230,a.gate.x+620,clamp((f-.27)/.73,0,1));
- if(game.phase==="gate"||game.phase==="read"&&v!=="hide")pos=game.player.x-game.gap;
- if(["be","sleep","wake"].includes(v)||activeGate()?.scene==="rest")return;
- const size=176,frame=game.phase==="run"&&game.runMoving||game.phase==="action"&&v==="hide"?Math.floor(game.clock*8)%4:0;
- if(a&&["swim","ferry","fly","swing"].includes(a.gate.move.kind))pos=Math.min(pos,a.gate.x-38);
- if(pos-game.cam < -size)return;
- let feet=GROUND;const gap=game.route.gates.find(g=>["swim","ferry","fly","swing","fall"].includes(g.move.kind)&&pos>g.x&&pos<g.x+g.len);
- if(gap)feet=["swim","ferry"].includes(gap.move.kind)?GROUND+30:GROUND-Math.sin((pos-gap.x)/gap.len*Math.PI)*110;
- ctx.fillStyle="#0003";ctx.beginPath();ctx.ellipse(pos,GROUND+2,49,10,0,0,Math.PI*2);ctx.fill();
- tileDraw("monster",frame,pos-size/2,feet-size,size,size);
+ const m=game.monster;if(m.mode==="safe")return;
+ const pos=m.x,size=176;
+ if(pos-game.cam < -size||pos-game.cam>VW+size)return;
+ const frame=m.moving?Math.floor(game.clock*8)%4:0;
+ ctx.fillStyle="#0003";ctx.beginPath();ctx.ellipse(pos,GROUND+2,49,10,0,Math.PI*2);ctx.fill();
+ tileDraw("monster",frame,pos-size/2,GROUND-size,size,size,m.facing===-1);
+ if(m.mode==="search")bubble("Where is he?",pos,GROUND-155,"#553855");
+ if(m.mode==="blocked")bubble("I can’t follow!",pos,GROUND-155,"#553855");
 }
 function drawActionEffects(){
  const a=game.action;if(!a)return;const p=game.player,m=a.gate.move,v=a.gate.v.base,f=a.t/a.duration;
  if(m.kind==="swing"&&f>.2&&f<.88){ctx.lineWidth=8;ctx.strokeStyle="#549d47";ctx.beginPath();ctx.moveTo(a.gate.x+45,GROUND-215);ctx.lineTo(p.x,p.feet-122);ctx.stroke();}
- if(v==="hide"&&f>.25&&f<.8)gear(4,a.gate.x+90,GROUND,265);
+ if(v==="hide"&&f>.23)gear(4,a.gate.x+53,GROUND,265);
+ if(v==="find"&&f<.3)gear(4,a.gate.x+53,GROUND,265);
  
- if(v==="give"&&f>.35&&f<.74)flowItem("apple",p.x+30,GROUND-74,a.gate.x+175,GROUND-79,f,.35,.74,48);
+ 
+ 
 }
 function drawScene(){
  const g=game;if(!g)return;
@@ -745,17 +782,18 @@ function drawScene(){
  for(const c of g.route.coins){if(c.taken||c.x<g.cam-80||c.x>g.cam+VW+80)continue;const bob=Math.sin(g.clock*5+c.x*.04)*4;propAt(0,c.x,c.y+19+bob,43);}
  // Finish flag ahead of the last gate.
  const finish=g.route.finish;ctx.fillStyle="#d4d8c6";ctx.fillRect(finish,GROUND-152,8,152);for(let n=0;n<5;n++)for(let row=0;row<3;row++){ctx.fillStyle=(n+row)%2?"#1b372d":"#fff8df";ctx.fillRect(finish+8+n*16,GROUND-152+row*13,16,13);}
- drawMonster();drawHero();
+ drawMonster();drawHero();if(!g.action&&activeGate()?.v.base==="find")gear(4,activeGate().x+53,GROUND,265);
  for(const gate of g.route.gates)if(gate.move.kind==="swim"&&gate.x+gate.len>g.cam&&gate.x<g.cam+VW)drawGap(gate,true);
  drawActionEffects();
  for(const p of g.particles){ctx.globalAlpha=clamp(p.life*1.7,0,1);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();}
  ctx.globalAlpha=1;ctx.restore();
+ const a=g.action;if(a?.gate.v.base==="sleep"||a?.gate.v.base==="wake"){const f=a.t/a.duration;const shade=a.gate.v.base==="sleep"?.36*ease(clamp(f/.55,0,1)):.36*(1-ease(clamp(f/.55,0,1)));ctx.fillStyle="rgba(15,27,70,"+shade+")";ctx.fillRect(0,0,VW,VH);}
 }
 function finish(){
  if(!game)return;const g=game,missed=Array.from(g.missed).map(i=>g.list[i]);
  if(!g.review&&!completed.includes(worldIndex)){completed.push(worldIndex);save("escape-run-completed",completed);}
  const i=worldIndex;const review=g.review;const current=g.list.length;
- $("resultText").textContent="You reached the exit in "+WORLDS[i].name+" and completed "+current+" verbs.";
+ $("resultText").textContent=WORLDS[i].result+" You completed "+current+" verbs.";
  $("finishedVerbs").textContent=(current-missed.length)+"/"+current;$("finishedCoins").textContent=g.money;$("finishedJumps").textContent=g.jumps;
  $("reviewBox").hidden=missed.length===0;$("reviewList").replaceChildren();
  missed.forEach(v=>{const el=document.createElement("span");el.textContent=v.base+" — "+v.past.join(" / ");$("reviewList").append(el);});

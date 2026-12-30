@@ -53,3 +53,5 @@
 /* Two independent choices: movement and answer format. */
 .play-settings{display:grid;gap:12px;width:100%;margin-top:0}.setting-row{display:flex;flex-direction:column;align-items:flex-start;gap:5px}.setting-label{font-size:.77rem;letter-spacing:.055em;text-transform:uppercase;font-weight:850;color:#c5e7cc}.setting-description{font-size:.75rem;color:#c3dfcf;line-height:1.35}.setting-row .mode-picker{width:max-content;max-width:100%;min-height:42px}.setting-row .mode-tab{white-space:nowrap}.hero-copy .play-settings{margin-bottom:2px}.reading-buttons #continueBtn{min-width:120px}.control-btn{min-width:92px}
 @media(max-width:580px){.play-settings{gap:9px}.setting-row .mode-picker{min-height:38px;max-width:100%}.setting-row .mode-tab{padding:7px 10px}.setting-description{font-size:.72rem}.control-btn{min-width:0}.reading-buttons #continueBtn{min-width:104px}}
+
+.world-goal{font-size:.84rem;line-height:1.35;color:#c7e4d3;min-height:2.7em;margin:5px 0 7px}.world-body{display:flex;flex-direction:column;flex:1}.world-body .play-label{margin-top:auto}.distance-label{flex-wrap:wrap}
