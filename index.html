@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#122a27">
+<title>Escape the Monster! | ШКОАЛА</title>
+<link rel="preload" href="assets/worlds.webp" as="image">
+<link rel="stylesheet" href="style.css">
+<script src="game.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="https://vk.ru/abc_shkoala" target="_blank" rel="noopener noreferrer">ШКОАЛА<span>English games</span></a>
+  <div class="top-actions"><button class="small-btn" id="homeButton" hidden>World map</button><button class="small-btn" id="modeButton" title="Change answer mode">Type answers</button></div>
+</header>
+<main id="app"></main>
+<template id="home-template">
+  <section class="intro">
+    <div class="intro-copy">
+      <div class="eyebrow">PAST SIMPLE ADVENTURE</div>
+      <h1>Escape the<br><span>Monster!</span></h1>
+      <p>Change the verb into the Past Simple. Watch the hero act, earn coins and stay ahead of the monster!</p>
+      <div class="mode-picker" aria-label="Answer mode">
+        <button data-mode="type" class="mode-tab">Type the verb</button>
+        <button data-mode="choice" class="mode-tab">Choose the form</button>
+      </div>
+    </div>
+    <div class="cover" id="cover"></div>
+  </section>
+  <section class="worlds">
+    <div class="section-title"><h2>Choose your world</h2><p>Four adventures. No time limit.</p></div>
+    <div class="world-grid" id="worldGrid"></div>
+  </section>
+</template>
+<template id="game-template">
+  <section class="play">
+    <div class="game-head">
+      <div><div class="eyebrow" id="worldName"></div><h1 id="gameTitle">Keep going!</h1></div>
+      <div class="stats">
+        <div class="coin-count"><span class="coin"></span><b id="coins">0</b><span id="coinLabel">coins</span></div>
+        <div class="counter"><b id="counter"></b><span>verbs</span></div>
+      </div>
+    </div>
+    <div class="track" id="track" aria-label="Adventure progress"></div>
+    <div class="game-layout">
+      <div class="scene-wrap">
+        <div class="scene" id="scene">
+          <div class="world-art" id="worldArt"></div>
+          <div class="scene-shade"></div>
+          <div class="scene-note" id="sceneNote">Change the verb to discover the next action.</div>
+          <div class="reveal-card" id="revealCard" hidden>
+            <div class="action-art" id="actionArt" role="img"></div>
+            
+          </div>
+          <div class="correct-flash" id="flash" hidden></div>
+        </div>
+        <div class="distance-box">
+          <div><b>Monster distance</b><span id="distanceText">Safe distance</span></div>
+          <div class="distance-meter" id="distanceMeter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-label="Distance from the monster"><span id="distanceFill"></span><div class="chase-sprite monster-runner" id="monsterRunner" aria-hidden="true"></div><div class="chase-sprite hero-runner" aria-hidden="true"></div></div>
+        </div>
+      </div>
+      <div class="challenge" id="challenge">
+        <div class="prompt-area">
+          <div class="eyebrow">PAST SIMPLE</div>
+          <div class="verb" id="verb"></div>
+          <p class="verb-detail" id="verbDetail"></p>
+        </div>
+        <div id="answerArea">
+          <form id="answerForm" novalidate>
+            <label for="answerInput">Type the past form</label>
+            <input id="answerInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Your answer" maxlength="40" lang="en">
+            <button type="submit" class="primary" id="checkButton">Check answer</button>
+          </form>
+          <div id="choiceArea" hidden></div>
+          <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
+          <button class="hint-btn" id="hintButton">Need a hint?</button>
+        </div>
+        <div id="successArea" hidden aria-live="polite">
+          <div class="correct-label">Correct!</div>
+          <div id="verbPair" class="verb-pair"></div>
+          <div id="resultSentence" class="sentence"></div>
+          <button class="primary" id="nextButton">Next verb</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</template>
+<template id="results-template">
+  <section class="results">
+    <div class="finish-art"><div class="finish-tile" id="finishArt"></div></div>
+    <div class="finish-copy">
+      <div class="eyebrow">ADVENTURE COMPLETE</div>
+      <h1 id="finishTitle">You escaped!</h1>
+      <p id="finishMessage"></p>
+      <div class="result-stats"><div><strong id="finalScore"></strong><span>first try</span></div><div><strong id="finalCoins"></strong><span>coins earned</span></div></div>
+      <div id="reviewArea" hidden><h2>Practise again</h2><div class="review-list" id="reviewList"></div><button class="primary" id="reviewBtn">Retry these verbs</button></div>
+      <div class="finish-actions"><button class="primary" id="playAgain">Play again</button><button class="small-btn" id="backMap">World map</button></div>
+    </div>
+  </section>
+</template>
+</body>
+</html>
