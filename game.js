@@ -522,9 +522,51 @@ function npcAt(i,x,y,size){tileDraw("npcs",i,x-size/2,y-size,size,size);}
 function gear(i,x,y,size,flip=false){tileDraw("gear",i,x-size/2,y-size,size,size,flip);}
 function gear2(i,x,y,size,flip=false){tileDraw("gear2",i,x-size/2,y-size,size,size,flip);}
 function itemAt(k,x,y,size){const [sheet,tile]=ITEMS[k];tileDraw(sheet,tile,x-size/2,y-size,size,size);}
-function bubble(label,x,y,color="#1f523b"){
- ctx.font="800 21px system-ui";const w=Math.max(50,ctx.measureText(label).width+26);
- roundRect(x-w/2,y-19,w,38,10,"#f8ffed",color);text(label,x,y,21,color);
+// Collect scene labels and draw them in a dedicated foreground pass.
+// All coordinates submitted here refer to the indicated object, not screen pixels.
+const sceneBubbles=[];
+let bubblePriority=1;
+function bubble(label,x,y,color="#1f523b",reward=false){
+ sceneBubbles.push({label,x,y,color,reward,priority:bubblePriority});
+}
+function layoutBubbles(bubbles,cam,font){
+ const placed=[],lineH=Math.round(font*1.17),py=11,px=19;
+ const collides=(r,q)=>r.x<q.x+q.w+12&&r.x+r.w+12>q.x&&r.y<q.y+q.h+9&&r.y+r.h+9>q.y;
+ ctx.font="850 "+font+"px system-ui";
+ for(const b of [...bubbles].sort((a,b)=>b.priority-a.priority)){
+   const anchor=b.x-cam;if(anchor<-35||anchor>VW+35)continue;
+   const maxText=VW*.47,lines=[];let line="";
+   for(const word of b.label.split(" ")){const next=line?line+" "+word:word;if(line&&ctx.measureText(next).width>maxText){lines.push(line);line=word;}else line=next;}if(line)lines.push(line);
+   const w=Math.min(VW-36,Math.max(76,...lines.map(t=>ctx.measureText(t).width))+px*2),h=lineH*lines.length+py*2;
+   const x=clamp(anchor-w/2,18,VW-w-18),desired=clamp(b.y-48-h/2,134,VH-h-100);
+   let candidate={...b,x,y:desired,w,h,lines,lineH,py,font};
+   // Stack overlapping labels upwards; if the upper area is full, slide sideways
+   // before omitting a nonessential distant sign. Prioritise the current action.
+   for(let i=0;i<6&&placed.some(q=>collides(candidate,q));i++){
+     const hits=placed.filter(q=>collides(candidate,q));
+     candidate.y=Math.min(...hits.map(q=>q.y-h-12));
+     if(candidate.y<120)break;
+   }
+   if(candidate.y<120||placed.some(q=>collides(candidate,q))){
+     const alternatives=[x+w+16,x-w-16,VW-w-18,18];
+     const alt=alternatives.map(xx=>({...candidate,x:clamp(xx,18,VW-w-18),y:desired})).find(r=>!placed.some(q=>collides(r,q)));
+     if(!alt)continue;candidate=alt;
+   }
+   placed.push(candidate);
+ }
+ return placed;
+}
+function drawBubbles(){
+ const displayWidth=canvas.clientWidth||VW;
+ const font=Math.round(clamp(19*VW/displayWidth,32,49));
+ const boxes=layoutBubbles(sceneBubbles,game.cam,font);
+ for(const b of boxes){
+   ctx.save();ctx.shadowColor="rgba(13,25,19,.38)";ctx.shadowBlur=10;ctx.shadowOffsetY=3;
+   roundRect(b.x,b.y,b.w,b.h,14,b.reward?"#ffe9a7":"#fbfff6",b.color);
+   ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+   b.lines.forEach((line,i)=>text(line,b.x+b.w/2,b.y+b.py+(i+.5)*b.lineH,b.font,b.color,"900"));
+   ctx.restore();
+ }
 }
 function starAt(x,y,size,color="#ffdc72"){
  ctx.beginPath();for(let i=0;i<10;i++){let r=i%2?size*.42:size,t=-Math.PI/2+i*Math.PI/5;let xx=x+Math.cos(t)*r,yy=y+Math.sin(t)*r;i?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy);}ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.strokeStyle="#a67431";ctx.lineWidth=2;ctx.stroke();
@@ -641,12 +683,23 @@ function drawGate(g){
    propAt(15,far-15,ground,210);npcAt(0,far-25,ground,140);if(act&&f>.2){roundRect(near+10,ground-255,156,158,14,"#183c33ed","#d1efaf");text("Backpack",near+88,ground-232,19,"#e8facf");gear(15,near+88,ground-112,117);itemAt("rope",near+88,ground-145,66);}
    break;
  case "feed":case "let":{
-   const open=v==="let"&&f>.4,birdX=near+45,birdSize=65;
+   const open=v==="let"&&f>.4,birdX=near+45,birdSize=65,caretakerX=near+225;
+   npcAt(0,caretakerX,ground,162);
    // Bird is drawn first, then bars cover it, so it actually sits inside the cage.
    if(open){npcAt(4,birdX,ground,143);const t=ease(clamp((f-.4)/.6,0,1));if(act)propAt(10,birdX+200*t,ground-25-165*t,birdSize);}
    else{gear(11,birdX,ground,143);propAt(10,birdX,ground-13,birdSize);ctx.strokeStyle="#9f7762";ctx.lineWidth=5;for(let j=-1;j<=1;j++){ctx.beginPath();ctx.moveTo(birdX+j*20,ground-78);ctx.lineTo(birdX+j*20,ground-22);ctx.stroke();}}
    gear(9,near-38,ground,75);
    if(v==="feed"&&f>.3&&f<.93)for(let j=0;j<7;j++){ctx.fillStyle="#e9b65b";ctx.beginPath();ctx.arc(birdX-19+j*6,ground-22-(j%2)*3,3,0,Math.PI*2);ctx.fill();}
+   if(act){
+     // The villager displays the reward, then each coin flies into the hero's backpack.
+     const amount=g.move.money||0,first=v==="feed"?.56:.70;
+     if(f>=first&&f<.98)for(let j=0;j<amount;j++){
+       const start=first+j*.045,end=Math.min(.98,start+.23);
+       if(f<start)propAt(0,caretakerX-25+j*15,ground-75,44);
+       else flowItem("coin",caretakerX-25+j*15,ground-75,p.x-34,ground-75,f,start,end,45);
+     }
+     if(f>=first){bubble("Thank you! +"+amount+" coins",caretakerX,ground-215,"#704b16",true);}
+   }
    break;}
  case "give":
    npcAt(0,near+65,ground,152);
@@ -671,7 +724,7 @@ function drawGate(g){
    break;
  case "read":
    if(f<.22)itemAt("map",p.x+15,ground-68,66);
-   if(done)bubble("Old home → Ferry",near+50,ground-150);
+   if(done&&act)bubble("Old home → Ferry",p.x+55,ground-235);
    break;
  case "be born":
    npcAt(5,near+115,ground,265);gear2(9,near,ground-55,130+70*ease(f));
@@ -775,19 +828,20 @@ function drawActionEffects(){
 }
 function drawScene(){
  const g=game;if(!g)return;
- ctx.clearRect(0,0,VW,VH);drawBackground();drawGround();
+ sceneBubbles.length=0;ctx.clearRect(0,0,VW,VH);drawBackground();drawGround();
  ctx.save();ctx.translate(-g.cam,0);
- for(const gate of g.route.gates)drawGate(gate);
+ for(const gate of g.route.gates){bubblePriority=gate===activeGate()?4:1;drawGate(gate);}
  for(const o of g.route.obstacles){if(o.x<g.cam-100||o.x>g.cam+VW+100)continue;ctx.save();if(o.hit)ctx.globalAlpha=.5;propAt(o.prop,o.x,GROUND,o.size*1.35);ctx.restore();}
  for(const c of g.route.coins){if(c.taken||c.x<g.cam-80||c.x>g.cam+VW+80)continue;const bob=Math.sin(g.clock*5+c.x*.04)*4;propAt(0,c.x,c.y+19+bob,43);}
  // Finish flag ahead of the last gate.
  const finish=g.route.finish;ctx.fillStyle="#d4d8c6";ctx.fillRect(finish,GROUND-152,8,152);for(let n=0;n<5;n++)for(let row=0;row<3;row++){ctx.fillStyle=(n+row)%2?"#1b372d":"#fff8df";ctx.fillRect(finish+8+n*16,GROUND-152+row*13,16,13);}
- drawMonster();drawHero();if(!g.action&&activeGate()?.v.base==="find")gear(4,activeGate().x+53,GROUND,265);
+ bubblePriority=3;drawMonster();drawHero();if(!g.action&&activeGate()?.v.base==="find")gear(4,activeGate().x+53,GROUND,265);
  for(const gate of g.route.gates)if(gate.move.kind==="swim"&&gate.x+gate.len>g.cam&&gate.x<g.cam+VW)drawGap(gate,true);
  drawActionEffects();
  for(const p of g.particles){ctx.globalAlpha=clamp(p.life*1.7,0,1);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();}
  ctx.globalAlpha=1;ctx.restore();
  const a=g.action;if(a?.gate.v.base==="sleep"||a?.gate.v.base==="wake"){const f=a.t/a.duration;const shade=a.gate.v.base==="sleep"?.36*ease(clamp(f/.55,0,1)):.36*(1-ease(clamp(f/.55,0,1)));ctx.fillStyle="rgba(15,27,70,"+shade+")";ctx.fillRect(0,0,VW,VH);}
+ drawBubbles();
 }
 function finish(){
  if(!game)return;const g=game,missed=Array.from(g.missed).map(i=>g.list[i]);

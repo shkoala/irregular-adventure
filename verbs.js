@@ -661,15 +661,16 @@ const WORLDS = [
           "feed"
         ],
         "detail": "",
-        "context": "A rescued bird is hungry. The villagers left seeds beside its cage.",
+        "context": "A villager is looking after a rescued bird. Feed it with the seeds beside its cage.",
         "move": {
           "kind": "interact",
           "pose": "idle",
           "duration": 3.8,
           "scene": "bird",
-          "flag": "fed"
+          "flag": "fed",
+          "money": 2
         },
-        "note": "The bird is strong enough to fly."
+        "note": "The bird is strong enough to fly. The villager gives you 2 coins."
       },
       {
         "base": "let",
@@ -682,7 +683,7 @@ const WORLDS = [
           "let's"
         ],
         "detail": "",
-        "context": "The bird has eaten. Open its cage and let it fly free.",
+        "context": "The bird has eaten. The villager asks you to open the cage and let it fly free.",
         "move": {
           "kind": "interact",
           "pose": "idle",
@@ -690,8 +691,11 @@ const WORLDS = [
           "scene": "bird",
           "requires": [
             "flag:fed"
-          ]
-        }
+          ],
+          "money": 3,
+          "flag": "released"
+        },
+        "note": "The bird is free! The villager gives you 3 more coins."
       },
       {
         "base": "give",
@@ -811,7 +815,7 @@ const WORLDS = [
             "map"
           ]
         },
-        "note": "Go past your old home to the ferry."
+        "note": "Follow the map: old home → ferry."
       },
       {
         "base": "be born",
